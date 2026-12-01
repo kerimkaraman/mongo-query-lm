@@ -10,15 +10,17 @@ from mongo_query_lm.bigram import (
     GENERATED_QUERY_COUNT,
     MAX_GENERATED_LENGTH,
     SAMPLING_SEED,
+    SMOOTHING_COUNT,
+    add_smoothing,
     build_token_stream,
     convert_counts_to_probabilities,
     count_bigrams,
     generate_queries,
 )
-from mongo_query_lm.generator import OUTPUT_PATH
 from mongo_query_lm.loss import compute_average_loss
 from mongo_query_lm.metrics import compute_valid_json_rate, is_valid_json_object
-from mongo_query_lm.tokenizer import END_TOKEN, CharTokenizer, load_filter_texts
+from mongo_query_lm.split import load_split_texts
+from mongo_query_lm.tokenizer import END_TOKEN, CharTokenizer
 
 CONTEXT_LENGTH = 8
 EMBEDDING_SIZE = 16
@@ -33,6 +35,9 @@ SHOWN_SAMPLE_COUNT = 10
 # Positions inside the first query where the context window is already full.
 SHOWN_EXAMPLE_START = 8
 SHOWN_EXAMPLE_COUNT = 5
+
+# Context windows and the next character for each of them.
+Examples = tuple[torch.Tensor, torch.Tensor]
 
 
 class MLPLanguageModel(nn.Module):
@@ -68,26 +73,29 @@ def build_context_examples(
     return torch.tensor(contexts), torch.tensor(targets)
 
 
-def compute_full_loss(
-    model: MLPLanguageModel, contexts: torch.Tensor, targets: torch.Tensor
-) -> float:
+def compute_full_loss(model: MLPLanguageModel, examples: Examples) -> float:
+    contexts, targets = examples
     with torch.no_grad():
         return F.cross_entropy(model(contexts), targets).item()
 
 
 def train(
-    model: MLPLanguageModel, contexts: torch.Tensor, targets: torch.Tensor
+    model: MLPLanguageModel, train_examples: Examples, validation_examples: Examples
 ) -> None:
+    contexts, targets = train_examples
     optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
     batch_generator = torch.Generator().manual_seed(BATCH_SEED)
-    print("  step   batch loss   full-data loss")
+    print("   step   batch loss   train loss   validation loss")
     for step in range(TRAINING_STEPS + 1):
         # Mini-batch: a random handful of examples per step instead of all of them.
         batch = torch.randint(0, len(targets), (BATCH_SIZE,), generator=batch_generator)
         loss = F.cross_entropy(model(contexts[batch]), targets[batch])
         if step % LOG_EVERY_STEPS == 0:
-            full_loss = compute_full_loss(model, contexts, targets)
-            print(f"  {step:>5}   {loss.item():>10.4f}   {full_loss:>14.4f}")
+            print(
+                f"  {step:>5}   {loss.item():>10.4f}"
+                f"   {compute_full_loss(model, train_examples):>10.4f}"
+                f"   {compute_full_loss(model, validation_examples):>15.4f}"
+            )
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -153,13 +161,20 @@ def print_example_context(
         print(f"  {context_text!r:<14} -> {tokenizer.characters[targets[index]]!r}")
 
 
-def measure_bigram(texts: list[str], tokenizer: CharTokenizer) -> tuple[float, float]:
-    token_ids = build_token_stream(texts, tokenizer)
-    table = convert_counts_to_probabilities(
-        count_bigrams(token_ids, tokenizer.vocabulary_size)
-    )
+def measure_bigram(
+    train_texts: list[str], validation_texts: list[str], tokenizer: CharTokenizer
+) -> tuple[float, float, float]:
+    """Train loss, validation loss, and valid JSON rate of the smoothed counting bigram."""
+    train_ids = build_token_stream(train_texts, tokenizer)
+    counts = count_bigrams(train_ids, tokenizer.vocabulary_size)
+    table = convert_counts_to_probabilities(add_smoothing(counts, SMOOTHING_COUNT))
+    validation_ids = build_token_stream(validation_texts, tokenizer)
     generated = generate_queries(table, tokenizer, GENERATED_QUERY_COUNT, SAMPLING_SEED)
-    return compute_average_loss(token_ids, table), compute_valid_json_rate(generated)
+    return (
+        compute_average_loss(train_ids, table),
+        compute_average_loss(validation_ids, table),
+        compute_valid_json_rate(generated),
+    )
 
 
 def print_samples(generated: list[str]) -> None:
@@ -169,37 +184,68 @@ def print_samples(generated: list[str]) -> None:
         print(f"  [{mark}] {text}")
 
 
+def print_memorization(
+    generated: list[str], train_texts: list[str], validation_texts: list[str]
+) -> None:
+    train_set, validation_set = set(train_texts), set(validation_texts)
+    valid = [text for text in generated if is_valid_json_object(text)]
+    copied = sum(text in train_set for text in valid)
+    rediscovered = sum(text in validation_set for text in valid)
+    print(f"\nOf {len(generated)} generated queries, {len(valid)} are valid JSON:")
+    print(f"  copied from the training queries:     {copied}")
+    print(f"  equal to a held-out query never seen: {rediscovered}")
+    print(
+        f"  new, in neither set:                  {len(valid) - copied - rediscovered}"
+    )
+
+
+def print_comparison(
+    model: MLPLanguageModel,
+    train_examples: Examples,
+    validation_examples: Examples,
+    generated: list[str],
+    bigram_scores: tuple[float, float, float],
+) -> None:
+    print("\n                   train loss   validation loss   valid JSON")
+    bigram_train, bigram_validation, bigram_valid_rate = bigram_scores
+    print(
+        f"  bigram (+{SMOOTHING_COUNT})    {bigram_train:>10.3f}"
+        f"   {bigram_validation:>15.3f}   {bigram_valid_rate:>10.1%}"
+    )
+    print(
+        f"  MLP             {compute_full_loss(model, train_examples):>10.3f}"
+        f"   {compute_full_loss(model, validation_examples):>15.3f}"
+        f"   {compute_valid_json_rate(generated):>10.1%}"
+    )
+
+
 def main() -> None:
-    texts = load_filter_texts(OUTPUT_PATH)
-    tokenizer = CharTokenizer(texts)
-    contexts, targets = build_context_examples(texts, tokenizer)
+    train_texts, validation_texts = load_split_texts()
+    tokenizer = CharTokenizer(train_texts)
+    train_examples = build_context_examples(train_texts, tokenizer)
+    validation_examples = build_context_examples(validation_texts, tokenizer)
     torch.manual_seed(MODEL_SEED)
     model = MLPLanguageModel(tokenizer.vocabulary_size)
-    print_example_context(contexts, targets, tokenizer)
-    print_shapes(model, contexts)
+    print_example_context(*train_examples, tokenizer)
+    print_shapes(model, train_examples[0])
     print_parameter_counts(model)
 
     print(
-        f"\nTraining ({TRAINING_STEPS} steps, batch {BATCH_SIZE}, Adam {LEARNING_RATE}):"
+        f"\nTraining on {len(train_texts)} queries, validating on "
+        f"{len(validation_texts)} held-out ones ({TRAINING_STEPS} steps):"
     )
     start = time.perf_counter()
-    train(model, contexts, targets)
+    train(model, train_examples, validation_examples)
     print(f"  took {time.perf_counter() - start:.1f} s")
 
-    start = time.perf_counter()
     generated = generate_mlp_queries(
         model, tokenizer, GENERATED_QUERY_COUNT, SAMPLING_SEED
     )
-    print(
-        f"\nGenerated {len(generated)} queries in {time.perf_counter() - start:.1f} s"
-    )
     print_samples(generated)
-    bigram_loss, bigram_valid_rate = measure_bigram(texts, tokenizer)
-    print("\n                 loss    valid JSON")
-    print(f"  bigram        {bigram_loss:.3f}    {bigram_valid_rate:>6.1%}")
-    mlp_loss = compute_full_loss(model, contexts, targets)
-    print(
-        f"  MLP           {mlp_loss:.3f}    {compute_valid_json_rate(generated):>6.1%}"
+    print_memorization(generated, train_texts, validation_texts)
+    bigram_scores = measure_bigram(train_texts, validation_texts, tokenizer)
+    print_comparison(
+        model, train_examples, validation_examples, generated, bigram_scores
     )
 
 

@@ -16,7 +16,7 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: tensor, weights, gradient, autograd, gradient descent.
 - [x] **5a. MLP:** look at the previous few characters.
   Concepts: context window, embedding, hidden layer, mini-batch, `nn.Module`.
-- [ ] **5b. Train/validation split:** test the model on queries it never saw.
+- [x] **5b. Train/validation split:** test the model on queries it never saw.
   Concepts: validation loss, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
 - [ ] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
   Concepts: attention, causal mask.
@@ -74,3 +74,9 @@ Filled in after each approved step.
 - Looking back pays off: loss 1.626 -> **0.410** and valid JSON 2.8% -> **29.4%**. Field names like `payment_method` are now spelled right.
 - Mini-batches (64 random examples per step) make each step's loss noisy (0.25 to 0.67) while the full-data loss falls smoothly, and training took 4.9 s.
 - 8 characters is not enough to remember which field a value belongs to: `{"category": {"$ne": "cancelled"}}` and ratings of 243.56 still appear. Loss is still measured on the training data; 5b checks how much is memorized.
+
+### 5b. Train/validation split
+- 10% of the distinct queries are held out and never shown to the model (4,432 train, 568 held out). Splitting by distinct query keeps every copy on one side, so the held-out score is not inflated by duplicates (data leakage).
+- The MLP learns rules rather than memorizing: train loss 0.410, validation loss **0.409**. Of 1,000 samples, 330 are valid JSON and 145 also fit the schema; 93 of those are copies of training queries, and 6 match held-out queries it never saw.
+- Overfitting made visible: trained on only 200 queries, train loss keeps falling (0.57 -> 0.28) while validation loss bottoms out at step 3,000 (0.50) and then rises (0.54). That turning point is where training should stop.
+- Smoothing: no held-out pair was unseen, but a human-typed `{"age":30}` contains `:3`, which never appears in training, so the unsmoothed bigram gives it infinite loss. Adding 1 to every count makes it 2.46 at a tiny cost (train loss 1.626 -> 1.635).
