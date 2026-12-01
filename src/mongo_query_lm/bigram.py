@@ -13,6 +13,7 @@ MAX_GENERATED_LENGTH = 300
 SHOWN_SAMPLE_COUNT = 10
 TOP_NEXT_CHARACTERS = 5
 INSPECTED_CHARACTERS = ("{", "$", "}", END_TOKEN)
+SMOOTHING_COUNT = 1
 
 ProbabilityTable = list[list[float]]
 
@@ -28,6 +29,11 @@ def count_bigrams(token_ids: list[int], vocabulary_size: int) -> list[list[int]]
     for current_id, next_id in itertools.pairwise(token_ids):
         counts[current_id][next_id] += 1
     return counts
+
+
+def add_smoothing(counts: list[list[int]], pseudo_count: int) -> list[list[int]]:
+    """Pretend every pair was seen a few extra times, so none has probability 0."""
+    return [[count + pseudo_count for count in row] for row in counts]
 
 
 def convert_counts_to_probabilities(counts: list[list[int]]) -> ProbabilityTable:

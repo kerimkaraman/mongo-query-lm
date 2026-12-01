@@ -1,6 +1,7 @@
 import pytest
 
 from mongo_query_lm.bigram import (
+    add_smoothing,
     build_token_stream,
     convert_counts_to_probabilities,
     count_bigrams,
@@ -50,3 +51,11 @@ def test_same_seed_gives_same_samples(tokenizer: CharTokenizer) -> None:
     second = generate_queries(probabilities, tokenizer, TEST_QUERY_COUNT, TEST_SEED)
     assert first == second
     assert all(END_TOKEN not in text for text in first)
+
+
+def test_smoothing_removes_zero_probabilities(tokenizer: CharTokenizer) -> None:
+    counts = count_bigrams(
+        build_token_stream(TEXTS, tokenizer), tokenizer.vocabulary_size
+    )
+    smoothed = convert_counts_to_probabilities(add_smoothing(counts, 1))
+    assert all(probability > 0 for row in smoothed for probability in row)

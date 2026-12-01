@@ -5,17 +5,22 @@ import math
 from collections import defaultdict
 
 from mongo_query_lm.bigram import (
+    SMOOTHING_COUNT,
     ProbabilityTable,
+    add_smoothing,
     build_token_stream,
     convert_counts_to_probabilities,
     count_bigrams,
 )
 from mongo_query_lm.generator import OUTPUT_PATH
+from mongo_query_lm.split import load_split_texts
 from mongo_query_lm.tokenizer import END_TOKEN, CharTokenizer, load_filter_texts
 
 EXAMPLE_QUERY_INDEX = 4
 SHOWN_PROBABILITIES = (1.0, 0.9, 0.5, 0.31, 0.1, 0.01, 0.001)
 HARDEST_CONTEXT_COUNT = 6
+# Valid JSON a person might type, but our generator always puts a space after ':'.
+HUMAN_WRITTEN_QUERY = '{"age":30}'
 
 
 def compute_token_losses(
@@ -95,6 +100,51 @@ def print_hardest_contexts(
         print(f"  after {character!r:<5} {average:.2f}  ({count} times)")
 
 
+def find_unseen_pairs(
+    token_ids: list[int], probabilities: ProbabilityTable
+) -> list[tuple[int, int]]:
+    return [
+        (current_id, next_id)
+        for current_id, next_id in itertools.pairwise(token_ids)
+        if probabilities[current_id][next_id] == 0
+    ]
+
+
+def format_loss(token_ids: list[int], probabilities: ProbabilityTable) -> str:
+    if find_unseen_pairs(token_ids, probabilities):
+        return "infinite"
+    return f"{compute_average_loss(token_ids, probabilities):.3f}"
+
+
+def print_held_out_bigram(train_texts: list[str], validation_texts: list[str]) -> None:
+    tokenizer = CharTokenizer(train_texts)
+    train_ids = build_token_stream(train_texts, tokenizer)
+    validation_ids = build_token_stream(validation_texts, tokenizer)
+    human_ids = tokenizer.encode(END_TOKEN + HUMAN_WRITTEN_QUERY + END_TOKEN)
+    counts = count_bigrams(train_ids, tokenizer.vocabulary_size)
+    raw = convert_counts_to_probabilities(counts)
+    smoothed = convert_counts_to_probabilities(add_smoothing(counts, SMOOTHING_COUNT))
+    unseen_in_human = find_unseen_pairs(human_ids, raw)
+    print(
+        f"\nBigram counted on {len(train_texts)} training queries, "
+        f"tested on {len(validation_texts)} held-out ones and {HUMAN_WRITTEN_QUERY!r}:"
+    )
+    print(
+        f"  held-out pairs never seen in training: {len(find_unseen_pairs(validation_ids, raw))}"
+    )
+    print(f"  {HUMAN_WRITTEN_QUERY!r} pairs never seen in training:", end=" ")
+    print([tokenizer.decode(list(pair)) for pair in unseen_in_human])
+    print(f"  {'':<16}{'train':>8}{'held-out':>10}{HUMAN_WRITTEN_QUERY:>14}")
+    for name, table in (
+        ("no smoothing", raw),
+        (f"smoothing +{SMOOTHING_COUNT}", smoothed),
+    ):
+        losses = [
+            format_loss(ids, table) for ids in (train_ids, validation_ids, human_ids)
+        ]
+        print(f"  {name:<16}{losses[0]:>8}{losses[1]:>10}{losses[2]:>14}")
+
+
 def main() -> None:
     texts = load_filter_texts(OUTPUT_PATH)
     tokenizer = CharTokenizer(texts)
@@ -107,6 +157,7 @@ def main() -> None:
     print_example_losses(texts[EXAMPLE_QUERY_INDEX], tokenizer, bigram)
     print_model_comparison(token_ids, uniform, bigram)
     print_hardest_contexts(token_ids, tokenizer, bigram)
+    print_held_out_bigram(*load_split_texts())
 
 
 if __name__ == "__main__":
