@@ -14,8 +14,10 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: negative log likelihood; random model vs counting model.
 - [x] **4. Neural bigram:** learn the same table with a neural network.
   Concepts: tensor, weights, gradient, autograd, gradient descent.
-- [ ] **5. MLP:** look at the previous few characters.
-  Concepts: embedding, hidden layer, train/validation split, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
+- [ ] **5a. MLP:** look at the previous few characters.
+  Concepts: context window, embedding, hidden layer, mini-batch.
+- [ ] **5b. Train/validation split:** test the model on queries it never saw.
+  Concepts: validation loss, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
 - [ ] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
   Concepts: attention, causal mask.
 - [ ] **7. Small transformer:** put the pieces together.
