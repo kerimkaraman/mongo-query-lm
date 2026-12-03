@@ -38,6 +38,8 @@ Our Part A model already knows how to write queries; Part B teaches it to answer
   Concepts: frozen weights, adapter, rank, trainable parameter count.
 - [ ] **12. Evaluation:** compare steps 9-11 on the same test set, plus a small pretrained model run zero-shot (no training) as a reference.
   Concepts: execution accuracy, a hand-written test set for real generalization.
+- [ ] **13. (optional) Publish to Hugging Face:** upload the from-zero, fine-tuned, and LoRA versions with a model card that shows the step 12 results.
+  Concepts: model card, sharing weights, adapter size vs full model size.
 
 ## What I learned
 
