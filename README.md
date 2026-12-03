@@ -1,6 +1,6 @@
 # mongo-query-lm
 
-A small language model for MongoDB queries, built step by step to learn how model training works: first a character-level model trained **from scratch**, then a pretrained model **fine-tuned with LoRA** to turn questions into queries.
+A small language model for MongoDB queries, built step by step to learn how model training works: first a character-level model trained **from scratch** to write queries, then the same model adapted with **fine-tuning and LoRA** to turn questions into queries.
 
 **Status:** Part A, steps 0-7a done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention, transformer). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
 

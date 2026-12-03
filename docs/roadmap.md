@@ -27,15 +27,17 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
 
 ## Part B: question → query
 
-- [ ] **8. Conditional generation:** the generator also writes questions; our transformer learns question → query.
-- [ ] **9. Pretrained model, zero-shot:** load a small pretrained model and measure it without training (baseline).
-- [ ] **10. Full fine-tuning:** train all of the pretrained model's weights on our pairs.
-- [ ] **11. LoRA:** freeze the model, train small adapters instead.
-  Concepts: frozen weights, adapter, rank.
-- [ ] **12. Evaluation:** compare our model, the LoRA model, and the base model.
+Our Part A model already knows how to write queries; Part B teaches it to answer questions. This is the "pretrain, then adapt" process used for large models, done on our own small model.
+
+- [ ] **8. Question-query pairs:** the generator also writes a question for each query.
+  Concepts: conditional generation, a question-query dataset.
+- [ ] **9. Trained from zero:** a fresh transformer learns question → query from the pairs only (baseline).
+- [ ] **10. Fine-tuning our model:** continue training the Part A model on the pairs.
+  Concepts: pretraining vs fine-tuning, does knowing queries first help?
+- [ ] **11. LoRA on our model:** freeze the Part A weights and train small adapters instead.
+  Concepts: frozen weights, adapter, rank, trainable parameter count.
+- [ ] **12. Evaluation:** compare steps 9-11 on the same test set, plus a small pretrained model run zero-shot (no training) as a reference.
   Concepts: execution accuracy, a hand-written test set for real generalization.
-- [ ] **13. (optional) Scaling up:** a bigger model, QLoRA, a cloud GPU.
-  Concepts: quantization.
 
 ## What I learned
 
