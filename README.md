@@ -2,7 +2,7 @@
 
 A small language model for MongoDB queries, built step by step to learn how model training works: first a character-level model trained **from scratch**, then a pretrained model **fine-tuned with LoRA** to turn questions into queries.
 
-**Status:** Part A, steps 0-5 done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
+**Status:** Part A, steps 0-6 done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
 
 ## Getting started
 
@@ -72,6 +72,22 @@ uv run python -m mongo_query_lm.overfitting
 ```
 
 Trains the same MLP on only 200 queries to make overfitting visible: train loss keeps falling while validation loss turns back up after about 3,000 steps.
+
+## Self-attention
+
+```bash
+uv run python -m mongo_query_lm.attention
+```
+
+One causal self-attention head over the whole query (up to 160 characters), with token and position embeddings, trained on random 160-character windows (about 20 s on CPU). Prints the causal mask, tensor shapes, and where the model looks before writing a value.
+
+| Model | Looks at | Validation loss | Valid JSON |
+|---|---|---|---|
+| Counting bigram | last character | 1.642 | 2.6% |
+| MLP | last 8 characters | 0.409 | 33.0% |
+| Single-head self-attention | whole query | 1.031 | 0.2% |
+
+Seeing the whole query is not enough on its own: the weighted average loses the current character and the order of recent ones. The transformer block in the next step adds the missing pieces.
 
 ## Development
 
