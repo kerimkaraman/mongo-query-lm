@@ -20,8 +20,10 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: validation loss, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
 - [x] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
   Concepts: attention, query/key/value, position embedding, causal mask.
-- [ ] **7. Small transformer:** put the pieces together.
-  Concepts: transformer block. Measurement: valid query rate on a real MongoDB.
+- [x] **7a. Transformer block:** add a residual connection, multiple heads, a feed-forward layer, and layer norm one at a time, then stack blocks.
+  Concepts: residual connection, multi-head attention, feed-forward layer, layer norm, transformer block.
+- [ ] **7b. Valid query rate:** run the generated queries on a real MongoDB and check them against the schema.
+  Concepts: valid query rate, schema conformance.
 
 ## Part B: question → query
 
@@ -86,3 +88,9 @@ Filled in after each approved step.
 - The causal mask hides the characters to the right. Without it the model copies the answer: validation loss fell to 0.0008, yet all 200 generations were empty, because at generation time there is no future to copy from. The mask also lets every position train at once.
 - Seeing further is not enough on its own: validation loss **1.031** and 0.2% valid JSON, better than the bigram (1.642) but far behind the 8-character MLP (0.409, 33.0%). Before writing a city name, the head put 66.7% of its weight on an unrelated quote and 0.2% on the `name` field.
 - Two things get lost in the weighted average: the current character itself (adding it back alone takes the loss from 1.03 to 0.75) and the order of the last few characters. Residual connections, multiple heads, and a feed-forward layer in step 7 address exactly this.
+
+### 7a. Transformer block
+- A transformer block is four standard pieces: multi-head attention (look at several places at once), a residual connection (keep what was there and add to it), a feed-forward layer (process what was seen), and layer norm (keep the numbers in a stable range). Large models use the same recipe with more heads and many more blocks.
+- Adding them one at a time and measuring each: residual 0.622 -> 0.484, four heads 0.484 -> 0.345 with valid JSON 29% -> **70%** at the same parameter count (the biggest jump), feed-forward -> 0.306 and 83%.
+- Layer norm did nothing for a single block (0.306 -> 0.308); its job is to keep deep stacks stable. Three blocks (167K parameters): validation loss **0.297** and **96.1%** valid JSON, against 0.409 and 33% for the MLP.
+- Valid JSON is not the same as a sensible query: some samples repeat a field (`"category"` twice). The six variants took 9 minutes on CPU, mostly training.

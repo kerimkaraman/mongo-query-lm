@@ -97,9 +97,7 @@ def build_query_sequences(texts: list[str], tokenizer: CharTokenizer) -> Sequenc
     return inputs, targets
 
 
-def compute_query_loss(
-    model: SelfAttentionLanguageModel, sequences: Sequences
-) -> float:
+def compute_query_loss(model: nn.Module, sequences: Sequences) -> float:
     """Average loss per real character, in chunks to keep memory small."""
     inputs, targets = sequences
     total_loss, total_count = 0.0, 0
@@ -138,7 +136,7 @@ def train(
 
 
 def sample_query(
-    model: SelfAttentionLanguageModel,
+    model: nn.Module,
     tokenizer: CharTokenizer,
     generator: torch.Generator,
 ) -> str:
@@ -155,7 +153,7 @@ def sample_query(
 
 
 def generate_attention_queries(
-    model: SelfAttentionLanguageModel, tokenizer: CharTokenizer, count: int, seed: int
+    model: nn.Module, tokenizer: CharTokenizer, count: int, seed: int
 ) -> list[str]:
     generator = torch.Generator().manual_seed(seed)
     with torch.no_grad():

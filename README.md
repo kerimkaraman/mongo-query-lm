@@ -2,7 +2,7 @@
 
 A small language model for MongoDB queries, built step by step to learn how model training works: first a character-level model trained **from scratch**, then a pretrained model **fine-tuned with LoRA** to turn questions into queries.
 
-**Status:** Part A, steps 0-6 done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
+**Status:** Part A, steps 0-7a done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention, transformer). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
 
 ## Getting started
 
@@ -88,6 +88,25 @@ One causal self-attention head over the whole query (up to 160 characters), with
 | Single-head self-attention | whole query | 1.031 | 0.2% |
 
 Seeing the whole query is not enough on its own: the weighted average loses the current character and the order of recent ones. The transformer block in the next step adds the missing pieces.
+
+## Transformer
+
+```bash
+uv run python -m mongo_query_lm.transformer
+```
+
+Builds the transformer one piece at a time from the same seed and measures each variant (about 9 minutes on CPU for all six):
+
+| Variant | Parameters | Validation loss | Valid JSON |
+|---|---|---|---|
+| Single head | 33,654 | 0.622 | 16.1% |
+| + residual connection | 33,654 | 0.484 | 29.4% |
+| + 4 heads | 33,654 | 0.345 | 70.5% |
+| + feed-forward layer | 66,742 | 0.306 | 83.4% |
+| + layer norm | 67,126 | 0.308 | 81.0% |
+| 3 blocks | 166,710 | 0.297 | 96.1% |
+
+For comparison, the 8-character MLP reaches 0.409 and 33.0%.
 
 ## Development
 
