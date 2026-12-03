@@ -3,6 +3,7 @@
 import math
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -34,6 +35,8 @@ LEARNING_RATE = 3e-3
 TRAINING_STEPS = 5_000
 MODEL_SEED = 42
 FOCUS_TOP_COUNT = 3
+CHECKPOINT_PATH = Path("checkpoints/transformer.pt")
+BYTES_PER_KILOBYTE = 1024
 
 
 @dataclass(frozen=True)
@@ -71,7 +74,8 @@ class AttentionHead(nn.Module):
         causal_mask = torch.tril(
             torch.ones(CONTEXT_LENGTH, CONTEXT_LENGTH, dtype=torch.bool)
         )
-        self.register_buffer("causal_mask", causal_mask)
+        # Not persistent: the mask is fixed, so the checkpoint keeps only learned weights.
+        self.register_buffer("causal_mask", causal_mask, persistent=False)
 
     def compute_attention_weights(self, hidden: torch.Tensor) -> torch.Tensor:
         length = hidden.shape[1]
@@ -222,6 +226,29 @@ def print_head_focus(
             print(f"  head {number}: " + "   ".join(cells))
 
 
+def save_checkpoint(model: TransformerLanguageModel) -> None:
+    CHECKPOINT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(model.state_dict(), CHECKPOINT_PATH)
+    parameter_count = sum(parameter.numel() for parameter in model.parameters())
+    kilobytes = CHECKPOINT_PATH.stat().st_size / BYTES_PER_KILOBYTE
+    print(
+        f"\nSaved the last variant to {CHECKPOINT_PATH}: "
+        f"{parameter_count} parameters, {kilobytes:.0f} KB"
+    )
+
+
+def load_checkpoint(vocabulary_size: int) -> TransformerLanguageModel:
+    """The full transformer (last variant) with the weights saved by main()."""
+    if not CHECKPOINT_PATH.exists():
+        raise FileNotFoundError(
+            f"{CHECKPOINT_PATH} not found; run `python -m mongo_query_lm.transformer` first."
+        )
+    model = TransformerLanguageModel(vocabulary_size, VARIANTS[-1])
+    model.load_state_dict(torch.load(CHECKPOINT_PATH, weights_only=True))
+    model.eval()
+    return model
+
+
 def main() -> None:
     train_texts, validation_texts = load_split_texts()
     tokenizer = CharTokenizer(train_texts)
@@ -239,6 +266,7 @@ def main() -> None:
         )
     print_head_focus(model, tokenizer, validation_texts)
     print_samples(generated)
+    save_checkpoint(model)
 
 
 if __name__ == "__main__":

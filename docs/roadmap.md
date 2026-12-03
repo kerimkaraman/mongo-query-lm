@@ -22,7 +22,7 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: attention, query/key/value, position embedding, causal mask.
 - [x] **7a. Transformer block:** add a residual connection, multiple heads, a feed-forward layer, and layer norm one at a time, then stack blocks.
   Concepts: residual connection, multi-head attention, feed-forward layer, layer norm, transformer block.
-- [ ] **7b. Valid query rate:** run the generated queries on a real MongoDB and check them against the schema.
+- [x] **7b. Valid query rate:** run the generated queries on a real MongoDB and check them against the schema.
   Concepts: valid query rate, schema conformance.
 
 ## Part B: question → query
@@ -96,3 +96,9 @@ Filled in after each approved step.
 - Adding them one at a time and measuring each: residual 0.622 -> 0.484, four heads 0.484 -> 0.345 with valid JSON 29% -> **70%** at the same parameter count (the biggest jump), feed-forward -> 0.306 and 83%.
 - Layer norm did nothing for a single block (0.306 -> 0.308); its job is to keep deep stacks stable. Three blocks (167K parameters): validation loss **0.297** and **96.1%** valid JSON, against 0.409 and 33% for the MLP.
 - Valid JSON is not the same as a sensible query: some samples repeat a field (`"category"` twice). The six variants took 9 minutes on CPU, mostly training.
+
+### 7b. Valid query rate
+- Valid JSON is not a valid query. MongoDB accepted every JSON the transformer wrote (no invented operators), but it also accepts nonsense like `{"price": {"$gte": "elma"}}` and simply returns nothing, so a separate schema check is needed.
+- On 1000 generated filters: valid JSON 96.1%, accepted by MongoDB 96.1%, **fits the schema 82.7%**, finds at least one document 77.2%. The real training queries score 100% on every check, which shows the measurement itself is right.
+- The most common mistake is a repeated field (49 filters), then values out of range (38) and invented field names like `"rortal"` (25): the model does not always keep track of what it already wrote.
+- The trained model is saved to disk: 166,710 parameters take 678 KB (4 bytes per number), so it can be reused without the 9-minute training.
