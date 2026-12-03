@@ -20,8 +20,10 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: validation loss, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
 - [x] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
   Concepts: attention, query/key/value, position embedding, causal mask.
-- [ ] **7. Small transformer:** put the pieces together.
-  Concepts: transformer block. Measurement: valid query rate on a real MongoDB.
+- [ ] **7a. Transformer block:** add a residual connection, multiple heads, a feed-forward layer, and layer norm one at a time, then stack blocks.
+  Concepts: residual connection, multi-head attention, feed-forward layer, layer norm, transformer block.
+- [ ] **7b. Valid query rate:** run the generated queries on a real MongoDB and check them against the schema.
+  Concepts: valid query rate, schema conformance.
 
 ## Part B: question → query
 
