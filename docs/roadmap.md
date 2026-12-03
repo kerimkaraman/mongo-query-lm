@@ -18,8 +18,8 @@ Each step teaches one concept and shows it in real numbers. A step is ticked onl
   Concepts: context window, embedding, hidden layer, mini-batch, `nn.Module`.
 - [x] **5b. Train/validation split:** test the model on queries it never saw.
   Concepts: validation loss, overfitting, smoothing (unseen pairs have zero probability and infinite loss).
-- [ ] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
-  Concepts: attention, causal mask.
+- [x] **6. Self-attention:** let a character look back at a far-away one (a `}` at its `{`).
+  Concepts: attention, query/key/value, position embedding, causal mask.
 - [ ] **7. Small transformer:** put the pieces together.
   Concepts: transformer block. Measurement: valid query rate on a real MongoDB.
 
@@ -80,3 +80,9 @@ Filled in after each approved step.
 - The MLP learns rules rather than memorizing: train loss 0.410, validation loss **0.409**. Of 1,000 samples, 330 are valid JSON and 145 also fit the schema; 93 of those are copies of training queries, and 6 match held-out queries it never saw.
 - Overfitting made visible: trained on only 200 queries, train loss keeps falling (0.57 -> 0.28) while validation loss bottoms out at step 3,000 (0.50) and then rises (0.54). That turning point is where training should stop.
 - Smoothing: no held-out pair was unseen, but a human-typed `{"age":30}` contains `:3`, which never appears in training, so the unsmoothed bigram gives it infinite loss. Adding 1 to every count makes it 2.46 at a tiny cost (train loss 1.626 -> 1.635).
+
+### 6. Self-attention
+- One causal self-attention head lets every character look back at the whole query (up to 160 characters) instead of a fixed 8. Each character compares its query with every earlier key, and softmax turns the scores into weights that sum to 1. Position embeddings add the order that attention alone does not know.
+- The causal mask hides the characters to the right. Without it the model copies the answer: validation loss fell to 0.0008, yet all 200 generations were empty, because at generation time there is no future to copy from. The mask also lets every position train at once.
+- Seeing further is not enough on its own: validation loss **1.031** and 0.2% valid JSON, better than the bigram (1.642) but far behind the 8-character MLP (0.409, 33.0%). Before writing a city name, the head put 66.7% of its weight on an unrelated quote and 0.2% on the `name` field.
+- Two things get lost in the weighted average: the current character itself (adding it back alone takes the loss from 1.03 to 0.75) and the order of the last few characters. Residual connections, multiple heads, and a feed-forward layer in step 7 address exactly this.
