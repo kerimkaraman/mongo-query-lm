@@ -2,7 +2,7 @@
 
 A small language model for MongoDB queries, built step by step to learn how model training works: first a character-level model trained **from scratch** to write queries, then the same model adapted with **fine-tuning and LoRA** to turn questions into queries.
 
-**Status:** Part A, steps 0-7a done (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention, transformer). See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
+**Status:** Part A done, steps 0-7b (synthetic data generator, character-level tokenizer, counting bigram baseline, loss, neural bigram, MLP with a train/validation split, single-head self-attention, transformer, measurement on a real MongoDB). Part B, question to query, is next. See [docs/roadmap.md](docs/roadmap.md) for the steps and what each one teaches.
 
 ## Getting started
 
@@ -106,7 +106,25 @@ Builds the transformer one piece at a time from the same seed and measures each 
 | + layer norm | 67,126 | 0.308 | 81.0% |
 | 3 blocks | 166,710 | 0.297 | 96.1% |
 
-For comparison, the 8-character MLP reaches 0.409 and 33.0%.
+For comparison, the 8-character MLP reaches 0.409 and 33.0%. The last variant is saved to `checkpoints/transformer.pt` (678 KB).
+
+## Measuring on MongoDB
+
+Needs Docker. Start a local MongoDB, then run the check (uses the saved transformer, about 1 minute):
+
+```bash
+docker run -d --name mongo-query-lm -p 27017:27017 mongo:8.0
+uv run python -m mongo_query_lm.mongodb_check
+```
+
+Fills the database with 500 synthetic documents per collection, generates 1000 filters, and runs each one. Every column is stricter than the one before it:
+
+| Filters | Valid JSON | Accepted by MongoDB | Fits the schema | Finds documents |
+|---|---|---|---|---|
+| Training data (reference) | 100% | 100% | 100% | 95.8% |
+| Transformer | 96.1% | 96.1% | 82.7% | 77.2% |
+
+"Fits the schema" means the fields exist and belong to one collection, and every value has the right type and an allowed value or range. The most common failure is a repeated field (49 of 1000).
 
 ## Development
 
